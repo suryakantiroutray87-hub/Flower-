@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>NEON HANDS — Interactive Hand Tracking</title>
+<style>
+:root{--accent:#00eaff;--bg:#050713;--panel:rgba(10,15,32,.72)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% 20%,#132047 0,#050713 45%,#02030a 100%);color:#fff;font-family:Inter,system-ui,Arial,sans-serif;overflow:hidden}
+#app{height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;position:relative;z-index:5;background:rgba(2,4,14,.62);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.09)}
+.logo{font-weight:900;letter-spacing:4px;font-size:20px}.sub{opacity:.55;font-size:12px;margin-left:8px}
+.actions{display:flex;gap:9px;flex-wrap:wrap}
+button{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:white;border-radius:12px;padding:9px 13px;cursor:pointer;font-weight:700}
+button:hover{background:rgba(255,255,255,.12)}
+button.active{border-color:var(--accent);box-shadow:0 0 18px color-mix(in srgb,var(--accent),transparent 65%);color:var(--accent)}
+main{position:relative;flex:1;min-height:0}
+#video,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#video{filter:brightness(.55) saturate(1.15)}
+#fx{pointer-events:none}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 40%,rgba(0,0,0,.45) 100%)}
+.panel{position:absolute;z-index:4;left:18px;top:18px;width:min(330px,calc(100% - 36px));padding:15px;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:var(--panel);backdrop-filter:blur(14px);box-shadow:0 12px 50px rgba(0,0,0,.3)}
+.panel h2{margin:0 0 8px;font-size:15px;letter-spacing:1px}.status{font-size:12px;opacity:.72;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{padding:10px;border-radius:12px;background:rgba(255,255,255,.05)}.stat b{display:block;font-size:18px;margin-top:3px}.label{font-size:10px;opacity:.55;text-transform:uppercase;letter-spacing:1px}
+.bottom{position:absolute;z-index:4;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:rgba(5,8,20,.72);backdrop-filter:blur(14px);white-space:nowrap}
+.toast{position:absolute;z-index:5;right:18px;top:18px;padding:12px 15px;border-radius:14px;background:rgba(5,8,20,.75);border:1px solid rgba(255,255,255,.12);font-size:12px;opacity:0;transition:.3s}.toast.show{opacity:1}
+#start{position:absolute;z-index:6;inset:0;display:grid;place-items:center;background:radial-gradient(circle,rgba(13,24,58,.86),rgba(2,3,10,.96))}
+.card{width:min(520px,calc(100% - 32px));text-align:center;padding:34px;border:1px solid rgba(255,255,255,.12);border-radius:28px;background:rgba(7,11,27,.8);backdrop-filter:blur(18px);box-shadow:0 30px 100px rgba(0,0,0,.5)}
+.card h1{font-size:clamp(32px,6vw,64px);margin:0;background:linear-gradient(90deg,#00eaff,#9c6cff,#ff4fd8);-webkit-background-clip:text;color:transparent;letter-spacing:5px}
+.card p{opacity:.7;line-height:1.6}.primary{padding:13px 22px;border-color:var(--accent);color:var(--accent);box-shadow:0 0 28px rgba(0,234,255,.16)}
+.small{font-size:11px;opacity:.45;margin-top:14px}
+@media(max-width:700px){header{padding:12px}.sub{display:none}.panel{top:10px;left:10px}.bottom{bottom:10px;max-width:calc(100% - 20px);overflow:auto}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <div><span class="logo">NEON HANDS</span><span class="sub">REAL-TIME GESTURE FX</span></div>
+  <div class="actions">
+    <button data-mode="rainbow" class="mode active">🌈 Rainbow</button>
+    <button data-mode="fire" class="mode">🔥 Fire</button>
+    <button data-mode="ocean" class="mode">🌊 Ocean</button>
+    <button data-mode="galaxy" class="mode">🌌 Galaxy</button>
+    <button data-mode="cyber" class="mode">⚡ Cyber</button>
+  </div>
+</header>
+<main>
+  <video id="video" autoplay muted playsinline></video>
+  <canvas id="fx"></canvas>
+  <div class="vignette"></div>
+
+  <section class="panel">
+    <h2>✋ HAND CONTROL</h2>
+    <div class="status" id="status">Camera is waiting…</div>
+    <div class="grid">
+      <div class="stat"><span class="label">Hands</span><b id="hands">0</b></div>
+      <div class="stat"><span class="label">FPS</span><b id="fps">0</b></div>
+      <div class="stat"><span class="label">Gesture</span><b id="gesture">—</b></div>
+      <div class="stat"><span class="label">Mode</span><b id="modeText">RAINBOW</b></div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+  <div class="bottom">
+    <button id="mirror">🪞 Mirror</button>
+    <button id="clear">✨ Clear</button>
+    <button id="fullscreen">⛶ Fullscreen</button>
+  </div>
+
+  <div id="start">
+    <div class="card">
+      <h1>NEON HANDS</h1>
+      <p>Turn your webcam into a glowing interactive canvas. Move your hands and create colorful energy trails in real time.</p>
+      <button class="primary" id="startBtn">START HAND TRACKING</button>
+      <div class="small">Camera access stays in your browser.</div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script type="module">
+import {HandLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22";
+
+const video=document.querySelector("#video"), canvas=document.querySelector("#fx"), ctx=canvas.getContext("2d");
+const start=document.querySelector("#start"), startBtn=document.querySelector("#startBtn");
+const statusEl=document.querySelector("#status"), handsEl=document.querySelector("#hands"), fpsEl=document.querySelector("#fps");
+const gestureEl=document.querySelector("#gesture"), modeText=document.querySelector("#modeText"), toast=document.querySelector("#toast");
+let tracker=null, stream=null, mode="rainbow", mirrored=true, lastTime=performance.now(), frames=0, fps=0, particles=[], trails=[[],[]];
+
+const palettes={
+ rainbow:["#00eaff","#7d5cff","#ff4fd8","#ffcc33"],
+ fire:["#fff7b0","#ffd23f","#ff7a00","#ff2b00"],
+ ocean:["#d9ffff","#00eaff","#168cff","#173bff"],
+ galaxy:["#ffffff","#b86cff","#6d5cff","#00eaff"],
+ cyber:["#fff","#00ff88","#00eaff","#ff3cff"]
+};
+
+function resize(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;canvas.style.width=innerWidth+"px";canvas.style.height=innerHeight+"px";ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}
+addEventListener("resize",resize); resize();
+
+function showToast(t){toast.textContent=t;toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),1800)}
+document.querySelectorAll(".mode").forEach(b=>b.onclick=()=>{document.querySelectorAll(".mode").forEach(x=>x.classList.remove("active"));b.classList.add("active");mode=b.dataset.mode;modeText.textContent=mode.toUpperCase();showToast("Mode: "+mode.toUpperCase())});
+document.querySelector("#mirror").onclick=()=>{mirrored=!mirrored;video.style.transform=mirrored?"scaleX(-1)":"scaleX(1)";showToast(mirrored?"Mirror ON":"Mirror OFF")};
+document.querySelector("#clear").onclick=()=>{particles=[];trails=[[],[]];ctx.clearRect(0,0,innerWidth,innerHeight);showToast("Energy cleared")};
+document.querySelector("#fullscreen").onclick=()=>document.documentElement.requestFullscreen?.();
+
+async function init(){
+  statusEl.textContent="Loading hand-tracking model…";
+  const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm");
+  tracker=await HandLandmarker.createFromOptions(vision,{
+    baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:"GPU"},
+    runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:.55,minHandPresenceConfidence:.55,minTrackingConfidence:.55
+  });
+  stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},facingMode:"user"},audio:false});
+  video.srcObject=stream; await video.play(); start.style.display="none"; statusEl.textContent="Tracking active — move your hands!";
+  requestAnimationFrame(loop);
+}
+startBtn.onclick=()=>init().catch(e=>{statusEl.textContent="Camera/model error";showToast("Allow camera access and try again");console.error(e)});
+
+function point(lm){return {x:(1-lm.x)*innerWidth,y:lm.y*innerHeight}};
+function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function detectGesture(lm){
+  const tips=[8,12,16,20], mids=[6,10,14,18], wrist=lm[0];
+  let up=0; for(let i=0;i<4;i++){if(lm[tips[i]].y<lm[mids[i]].y)up++}
+  const pinch=distance(lm[4],lm[8])<.055;
+  if(pinch)return "PINCH";
+  if(up>=4)return "OPEN HAND";
+  if(up===0)return "FIST";
+  if(up===1 && lm[8].y<lm[6].y)return "POINT";
+  return "GESTURE";
+}
+function spawn(x,y,energy=1){
+  const pal=palettes[mode], color=pal[(Math.random()*pal.length)|0];
+  particles.push({x,y,vx:(Math.random()-.5)*2.5,vy:(Math.random()-.5)*2.5,life:1,size:2+Math.random()*7,color,energy});
+  if(particles.length>1000)particles.splice(0,200);
+}
+function drawTrail(t,color){
+  if(t.length<2)return;
+  ctx.beginPath();ctx.moveTo(t[0].x,t[0].y);
+  for(let i=1;i<t.length;i++)ctx.lineTo(t[i].x,t[i].y);
+  ctx.strokeStyle=color;ctx.lineWidth=mode==="fire"?6:4;ctx.shadowBlur=22;ctx.shadowColor=color;ctx.stroke();
+  ctx.shadowBlur=0;
+}
+function loop(now){
+  frames++; if(now-lastTime>1000){fps=frames*1000/(now-lastTime);frames=0;lastTime=now;fpsEl.textContent=Math.round(fps)}
+  ctx.clearRect(0,0,innerWidth,innerHeight);
+  const result=tracker.detectForVideo(video,now);
+  handsEl.textContent=result.landmarks?.length||0;
+  result.landmarks?.forEach((lm,hi)=>{
+    const p=point(lm[8]); trails[hi].push(p); if(trails[hi].length>24)trails[hi].shift();
+    const color=palettes[mode][(hi+1)%palettes[mode].length];
+    drawTrail(trails[hi],color);
+    const gesture=detectGesture(lm); gestureEl.textContent=gesture;
+    const burst=gesture==="PINCH"?4:gesture==="OPEN HAND"?2:1;
+    for(let i=0;i<burst;i++)spawn(p.x,p.y,burst);
+    // glowing landmark points
+    for(const id of [0,4,8,12,16,20]){const q=point(lm[id]);ctx.beginPath();ctx.arc(q.x,q.y,3.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowBlur=18;ctx.shadowColor=color;ctx.fill()}
+  });
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=.985;p.vy*=.985;p.life-=.018;ctx.globalAlpha=Math.max(0,p.life);ctx.beginPath();ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2);ctx.fillStyle=p.color;ctx.shadowBlur=18;ctx.shadowColor=p.color;ctx.fill()});
+  ctx.globalAlpha=1;
+  particles=particles.filter(p=>p.life>0);
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
